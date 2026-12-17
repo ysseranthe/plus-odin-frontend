@@ -38,7 +38,10 @@ export function GatheringCard({
   const joinedCount = hasMembershipsArray
     ? activeMembers.length
     : Math.max(0, gathering._count?.memberships ?? 0);
-  const freeSlots = Math.max(gathering.capacity - joinedCount, 0);
+
+  const hostCount = gathering.hostId ? 1 : 0;
+  const occupiedCount = Math.min(gathering.capacity, hostCount + joinedCount);
+  const freeSlots = Math.max(gathering.capacity - occupiedCount, 0);
 
   const isHost = !isGuest && currentUserId !== '' && gathering.hostId === currentUserId;
   const isJoined =
@@ -64,17 +67,17 @@ export function GatheringCard({
 
   const hostName = gathering.host?.displayName ?? 'Организатор';
 
-  let capacityBadge = `Добор ${joinedCount}/${gathering.capacity}`;
+  let capacityBadge = `Состав ${occupiedCount}/${gathering.capacity}`;
   if (gathering.status === 'cancelled') capacityBadge = 'Отменён';
   else if (gathering.status === 'completed') capacityBadge = 'Завершён';
   else if (freeSlots === 0) capacityBadge = 'Укомплектован';
-  else if (joinedCount === 0) capacityBadge = `Нужен +${gathering.capacity}`;
+  else if (joinedCount === 0) capacityBadge = `Свободно +${freeSlots}`;
 
-  let slotsCaption = `Набор закрыт (хост + ${joinedCount})`;
+  let slotsCaption = `Состав укомплектован (${occupiedCount}/${gathering.capacity})`;
   if (freeSlots > 0 && joinedCount === 0) {
-    slotsCaption = `${hostName} ждёт +${freeSlots}`;
+    slotsCaption = `${hostName} (1/${gathering.capacity}) • свободно +${freeSlots}`;
   } else if (freeSlots > 0) {
-    slotsCaption = `В сборе: хост и ещё ${joinedCount} • нужен +${freeSlots}`;
+    slotsCaption = `В составе ${occupiedCount}/${gathering.capacity} • свободно +${freeSlots}`;
   }
 
   let buttonText = 'Присоединиться';

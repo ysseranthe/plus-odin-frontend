@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { Search, Send, X } from 'lucide-react';
+import { ArrowLeft, Search, Send, X } from 'lucide-react';
 import { api } from '../api';
 import { useApp } from '../context/AppContext';
 import type {
@@ -337,6 +337,8 @@ export function MessagesPage() {
     return null;
   }, [activePeerId, activeThread, draftPeer]);
 
+  const hasMobileOpenChat = !isGuest && Boolean(activePeerId);
+
   const sendMutation = useMutation({
     mutationFn: (payload: { recipientId: string; body: string }) => api.sendMessage(payload),
     onSuccess: async (created) => {
@@ -381,11 +383,9 @@ export function MessagesPage() {
     !isGuest && peopleDropdownOpen && peopleQuery.trim().length >= 1;
 
   return (
-    <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div className="page-head-row" style={{ marginBottom: 0 }}>
-        <h1 className="page-title" style={{ margin: 0 }}>
-          Сообщения
-        </h1>
+    <section className={`messages-page ${hasMobileOpenChat ? 'mobile-chat-open' : ''}`}>
+      <div className="page-head-row messages-page-head">
+        <h1 className="page-title">Сообщения</h1>
       </div>
 
       {errorText && (
@@ -397,24 +397,10 @@ export function MessagesPage() {
       {!isGuest && (
         <form
           onSubmit={handlePeopleSubmit}
-          className="panel"
-          style={{
-            padding: '10px 14px',
-            position: 'relative',
-            zIndex: 25,
-            flexShrink: 0,
-          }}
+          className="panel messages-people-search"
         >
-          <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-            <Search
-              size={16}
-              style={{
-                position: 'absolute',
-                left: 14,
-                color: 'var(--muted, #6b7280)',
-                pointerEvents: 'none',
-              }}
-            />
+          <div className="messages-search-field">
+            <Search size={16} className="messages-search-icon" />
             <input
               type="text"
               maxLength={60}
@@ -424,15 +410,7 @@ export function MessagesPage() {
               onBlur={() => setTimeout(() => setPeopleDropdownOpen(false), 150)}
               onChange={(e) => handlePeopleInputChange(e.target.value)}
               onKeyDown={handlePeopleKeyDown}
-              style={{
-                width: '100%',
-                padding: '10px 36px 10px 40px',
-                borderRadius: 12,
-                border: '1px solid var(--border)',
-                fontSize: 14,
-                outline: 'none',
-                background: 'var(--surface, #ffffff)',
-              }}
+              className="messages-people-input"
             />
             {peopleQuery && (
               <button
@@ -443,16 +421,7 @@ export function MessagesPage() {
                   setPeopleDropdownOpen(false);
                 }}
                 title="Очистить поиск игроков"
-                style={{
-                  position: 'absolute',
-                  right: 10,
-                  background: 'transparent',
-                  border: 'none',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  padding: 4,
-                }}
+                className="messages-clear-btn"
               >
                 <X size={15} />
               </button>
@@ -460,22 +429,7 @@ export function MessagesPage() {
           </div>
 
           {showSearchResults && (
-            <div
-              style={{
-                position: 'absolute',
-                top: 'calc(100% + 6px)',
-                left: 0,
-                right: 0,
-                zIndex: 35,
-                maxHeight: 280,
-                overflowY: 'auto',
-                background: 'var(--surface, #ffffff)',
-                border: '1px solid var(--border)',
-                borderRadius: 12,
-                padding: 6,
-                boxShadow: '0 10px 28px rgba(0, 0, 0, 0.12)',
-              }}
-            >
+            <div className="messages-search-dropdown">
               {usersLoading ? (
                 <div className="disc-meta" style={{ padding: '10px 12px' }}>
                   Поиск в базе пользователей...
@@ -495,19 +449,7 @@ export function MessagesPage() {
                       onMouseDown={(e) => e.preventDefault()}
                       onMouseEnter={() => setHighlightedIndex(idx)}
                       onClick={() => openPeerDialog(peer)}
-                      style={{
-                        width: '100%',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 12,
-                        padding: '9px 12px',
-                        borderRadius: 8,
-                        border: 'none',
-                        background: active ? 'var(--bg, #f3f4f6)' : 'transparent',
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                      }}
+                      className={`messages-search-item ${active ? 'active' : ''}`}
                     >
                       <span style={{ fontWeight: 600, fontSize: 14 }}>{peer.name}</span>
                       <span className="disc-meta" style={{ fontSize: 12 }}>
@@ -524,84 +466,31 @@ export function MessagesPage() {
         </form>
       )}
 
-      <div
-        className="panel"
-        style={{
-          padding: 0,
-          overflow: 'hidden',
-          display: 'grid',
-          gridTemplateColumns: 'minmax(250px, 310px) 1fr',
-          height: 'calc(100dvh - 250px)',
-          minHeight: 380,
-          maxHeight: 740,
-        }}
-      >
-        <div
-          style={{
-            borderRight: '1px solid var(--border)',
-            padding: 12,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 8,
-            minHeight: 0,
-          }}
-        >
-          <div style={{ position: 'relative', display: 'flex', alignItems: 'center', flexShrink: 0 }}>
-            <Search
-              size={14}
-              style={{
-                position: 'absolute',
-                left: 11,
-                color: 'var(--muted, #6b7280)',
-                pointerEvents: 'none',
-              }}
-            />
+      <div className="panel messages-layout">
+        <div className="messages-sidebar">
+          <div className="messages-search-field" style={{ flexShrink: 0 }}>
+            <Search size={14} className="messages-search-icon small" />
             <input
               type="text"
               maxLength={80}
               value={chatSearchQuery}
               onChange={(e) => setChatSearchQuery(e.target.value)}
               placeholder="Поиск по чатам и сообщениям..."
-              style={{
-                width: '100%',
-                padding: '8px 30px 8px 32px',
-                borderRadius: 10,
-                border: '1px solid var(--border)',
-                fontSize: 13,
-                outline: 'none',
-              }}
+              className="messages-threads-input"
             />
             {chatSearchQuery && (
               <button
                 type="button"
                 onClick={() => setChatSearchQuery('')}
                 title="Очистить поиск по сообщениям"
-                style={{
-                  position: 'absolute',
-                  right: 8,
-                  background: 'transparent',
-                  border: 'none',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  padding: 2,
-                }}
+                className="messages-clear-btn small"
               >
                 <X size={14} />
               </button>
             )}
           </div>
 
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 6,
-              overflowY: 'auto',
-              flex: 1,
-              minHeight: 0,
-            }}
-          >
+          <div className="messages-threads-list">
             {isGuest ? (
               <div className="empty-state" style={{ padding: '18px 10px', fontSize: 13 }}>
                 Войдите в аккаунт, чтобы вести личные переписки.
@@ -669,22 +558,7 @@ export function MessagesPage() {
                         </span>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
                           {unread > 0 && (
-                            <span
-                              style={{
-                                minWidth: 18,
-                                height: 18,
-                                padding: '0 5px',
-                                borderRadius: 999,
-                                fontSize: 11,
-                                fontWeight: 700,
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                background: 'var(--accent)',
-                                color: '#111111',
-                                border: '1px solid #111111',
-                              }}
-                            >
+                            <span className="messages-unread-pill">
                               {unread > 99 ? '99+' : unread}
                             </span>
                           )}
@@ -711,29 +585,29 @@ export function MessagesPage() {
           </div>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0 }}>
+        <div className="messages-thread-pane">
           {!isGuest && activePeer ? (
             <>
-              <div
-                style={{
-                  padding: '12px 18px',
-                  borderBottom: '1px solid var(--border)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 12,
-                  flexShrink: 0,
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div className="messages-thread-header">
+                <div className="messages-thread-header-left">
+                  <button
+                    type="button"
+                    onClick={() => setActivePeerId('')}
+                    className="btn-outline messages-back-btn"
+                    aria-label="Назад к списку чатов"
+                  >
+                    <ArrowLeft size={16} />
+                    <span>Чаты</span>
+                  </button>
+
                   <div className="chat-avatar chat-avatar-direct">
                     <span>{getInitials(activePeer.displayName)}</span>
                   </div>
-                  <div>
+                  <div style={{ minWidth: 0 }}>
                     <Link
                       to={`/users/${activePeer.id}`}
                       state={{ displayName: activePeer.displayName }}
-                      style={{ fontWeight: 700, textDecoration: 'underline' }}
+                      className="messages-peer-link"
                     >
                       {activePeer.displayName}
                     </Link>
@@ -747,26 +621,13 @@ export function MessagesPage() {
                 <Link
                   to={`/users/${activePeer.id}`}
                   state={{ displayName: activePeer.displayName }}
-                  className="btn-outline"
-                  style={{ padding: '6px 12px', fontSize: 12 }}
+                  className="btn-outline messages-profile-link"
                 >
                   Профиль
                 </Link>
               </div>
 
-              <div
-                ref={messagesScrollRef}
-                style={{
-                  flex: 1,
-                  minHeight: 0,
-                  overflowY: 'auto',
-                  padding: 18,
-                  background: 'var(--bg)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 12,
-                }}
-              >
+              <div ref={messagesScrollRef} className="messages-stream">
                 {messagesLoading && messages.length === 0 ? (
                   <div className="empty-state" style={{ padding: 24 }}>
                     Загрузка сообщений...
@@ -781,13 +642,7 @@ export function MessagesPage() {
                     return (
                       <div
                         key={m.id}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'flex-end',
-                          justifyContent: fromMe ? 'flex-end' : 'flex-start',
-                          gap: 8,
-                          flexShrink: 0,
-                        }}
+                        className={`messages-bubble-row ${fromMe ? 'outgoing' : 'incoming'}`}
                       >
                         {!fromMe && (
                           <div className="chat-avatar chat-avatar-sm chat-avatar-direct">
@@ -795,17 +650,7 @@ export function MessagesPage() {
                           </div>
                         )}
 
-                        <div
-                          style={{
-                            background: fromMe ? 'var(--accent)' : 'var(--surface)',
-                            padding: '10px 14px',
-                            borderRadius: 14,
-                            maxWidth: '72%',
-                            border: '1px solid var(--border)',
-                            fontSize: 14,
-                            overflowWrap: 'anywhere',
-                          }}
-                        >
+                        <div className={`messages-bubble ${fromMe ? 'outgoing' : 'incoming'}`}>
                           <div>{m.body}</div>
                           <div className="disc-meta" style={{ textAlign: 'right', marginTop: 4 }}>
                             {formatMessageTime(m.createdAt)}
@@ -823,17 +668,7 @@ export function MessagesPage() {
                 )}
               </div>
 
-              <form
-                onSubmit={handleSend}
-                style={{
-                  display: 'flex',
-                  gap: 8,
-                  padding: 12,
-                  borderTop: '1px solid var(--border)',
-                  background: 'var(--surface)',
-                  flexShrink: 0,
-                }}
-              >
+              <form onSubmit={handleSend} className="messages-composer">
                 <input
                   type="text"
                   maxLength={1000}
@@ -845,18 +680,11 @@ export function MessagesPage() {
                   }
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
-                  style={{
-                    flex: 1,
-                    padding: '10px 14px',
-                    borderRadius: 12,
-                    border: '1px solid var(--border)',
-                    outline: 'none',
-                  }}
+                  className="messages-composer-input"
                 />
                 <button
                   type="submit"
-                  className="btn-primary"
-                  style={{ padding: '10px 16px' }}
+                  className="btn-primary messages-send-btn"
                   disabled={sendMutation.isPending || Boolean(activePeer.isBlocked)}
                 >
                   <Send size={16} />

@@ -253,6 +253,12 @@ export const api = {
     );
   },
 
+  cancelGathering(id: string) {
+    return request<Gathering>(`/gatherings/${id}/cancel`, {
+      method: 'POST',
+    });
+  },
+
   createRating(payload: {
     gathering_id: string;
     target_user_id: string;

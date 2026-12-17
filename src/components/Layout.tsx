@@ -25,6 +25,7 @@ export function Layout() {
   const unreadCount = notifications.filter((n) => !n.read).length;
   const unreadBadge = formatBadgeCount(unreadCount);
   const unreadMessagesBadge = formatBadgeCount(unreadMessagesCount);
+  const canModerate = currentUser.role === 'admin';
 
   function handleCategorySwitch(next: 'sport' | 'esports') {
     setCategory(next);
@@ -142,7 +143,7 @@ export function Layout() {
             <User size={18} />
             Профиль
           </NavLink>
-          {currentUser.role === 'admin' && (
+          {canModerate && (
             <NavLink
               to="/admin"
               className={({ isActive }) => `side-btn ${isActive ? 'active' : ''}`}
@@ -288,6 +289,15 @@ export function Layout() {
           <User size={18} />
           Профиль
         </NavLink>
+        {canModerate && (
+          <NavLink
+            to="/admin"
+            className={({ isActive }) => `bottom-nav-item ${isActive ? 'active' : ''}`}
+          >
+            <ShieldAlert size={18} />
+            Модер.
+          </NavLink>
+        )}
       </nav>
     </div>
   );

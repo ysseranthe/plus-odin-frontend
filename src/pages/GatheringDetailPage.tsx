@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Clock, Flag, Link2, MapPin, Star, Users, X } from 'lucide-react';
+import { ArrowLeft, Ban, Clock, Flag, Link2, MapPin, Star, Users, X } from 'lucide-react';
 import { api } from '../api';
 import { LocationMap } from '../components/LocationMap';
 import { useApp } from '../context/AppContext';
@@ -61,6 +61,7 @@ export function GatheringDetailPage() {
   const [feedback, setFeedback] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
   const [showRating, setShowRating] = useState(false);
   const [showComplaint, setShowComplaint] = useState(false);
+  const [showCancelConfirm, setShowCancelConfirm] = useState(false);
 
   const [targetId, setTargetId] = useState('');
   const [score, setScore] = useState(5);
@@ -72,6 +73,7 @@ export function GatheringDetailPage() {
   useEffect(() => {
     setShowRating(false);
     setShowComplaint(false);
+    setShowCancelConfirm(false);
     setFeedback(null);
   }, [currentUser.id, userScopeKey, id]);
 
@@ -103,6 +105,28 @@ export function GatheringDetailPage() {
     },
     onError: (err) =>
       setFeedback({ type: 'error', text: formatUserError(err, 'Не удалось выйти из сбора') }),
+  });
+
+  const cancelMutation = useMutation({
+    mutationFn: () => api.cancelGathering(id),
+    onSuccess: (updated) => {
+      queryClient.setQueryData(['gathering', id, currentUser.id, userScopeKey], updated);
+      queryClient.invalidateQueries({ queryKey: ['gathering', id] });
+      queryClient.invalidateQueries({ queryKey: ['gatherings'] });
+      setShowCancelConfirm(false);
+      setFeedback({ type: 'success', text: 'Сбор отменён. Статус обновлён.' });
+      addNotification({
+        kind: 'event',
+        category: updated.category,
+        title: 'Сбор отменён',
+        text: `Вы отменили сбор «${updated.title}»`,
+        href: `/gatherings/${updated.id}`,
+      });
+    },
+    onError: (err) => {
+      setShowCancelConfirm(false);
+      setFeedback({ type: 'error', text: formatUserError(err, 'Не удалось отменить сбор') });
+    },
   });
 
   const ratingMutation = useMutation({
@@ -157,7 +181,13 @@ export function GatheringDetailPage() {
     (m) => String(m.status ?? '').toLowerCase() === 'joined',
   );
   const joinedCount = activeMembers.length;
-  const freeSlots = gathering.remaining_slots ?? Math.max(gathering.capacity - joinedCount, 0);
+  const hostCount = gathering.hostId ? 1 : 0;
+  const occupiedCount = Math.min(gathering.capacity, hostCount + joinedCount);
+  const freeSlots =
+    typeof gathering.remaining_slots === 'number'
+      ? gathering.remaining_slots
+      : Math.max(gathering.capacity - occupiedCount, 0);
+
   const isHost = !isGuest && gathering.hostId === currentUser.id;
 
   const isJoined =
@@ -166,10 +196,12 @@ export function GatheringDetailPage() {
       (m) => m.userId === currentUser.id || m.user?.id === currentUser.id,
     );
 
+  const isCancelled = gathering.status === 'cancelled';
   const isFinishedOrCancelled =
     gathering.status === 'completed' ||
-    gathering.status === 'cancelled' ||
+    isCancelled ||
     isPastEvent(gathering.startsAt);
+  const canHostCancel = isHost && !isFinishedOrCancelled;
 
   const coverUrl =
     DISCIPLINE_IMAGES[gathering.discipline] ??
@@ -201,9 +233,7 @@ export function GatheringDetailPage() {
         ? 'Завершён'
         : freeSlots === 0
           ? 'Укомплектован'
-          : joinedCount === 0
-            ? `Нужен +${gathering.capacity}`
-            : `Добор ${joinedCount}/${gathering.capacity}`;
+          : `Состав ${occupiedCount}/${gathering.capacity}`;
 
   const statusChipLabel =
     gathering.status === 'open'
@@ -274,7 +304,14 @@ export function GatheringDetailPage() {
             alignItems: 'flex-start',
           }}
         >
-          <span className="tag-chip" style={{ background: 'var(--accent)', border: 'none' }}>
+          <span
+            className="tag-chip"
+            style={{
+              background: isCancelled ? '#feecec' : 'var(--accent)',
+              color: isCancelled ? '#b42318' : '#111111',
+              border: isCancelled ? '1px solid #f7c5c5' : 'none',
+            }}
+          >
             {statusChipLabel}
           </span>
           <span className="capacity-pill">{badgeText}</span>
@@ -283,7 +320,11 @@ export function GatheringDetailPage() {
         <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div>
             <h2 style={{ margin: '0 0 6px', fontSize: 22 }}>{gathering.title}</h2>
-            {isHost && <span className="disc-meta">Вы — организатор этого сбора</span>}
+            {isHost && (
+              <span className="disc-meta">
+                {isCancelled ? 'Вы отменили этот сбор' : 'Вы — организатор этого сбора'}
+              </span>
+            )}
             {!isHost && isJoined && <span className="disc-meta">Вы в составе этого сбора</span>}
           </div>
 
@@ -339,7 +380,11 @@ export function GatheringDetailPage() {
             <span className="tag-chip">{gathering.discipline}</span>
             {gathering.requiredRank && <span className="tag-chip">Ранг: {gathering.requiredRank}</span>}
             <span className="tag-chip">
-              {freeSlots > 0 ? `Свободно: +${freeSlots}` : 'Мест нет'}
+              {isCancelled
+                ? 'Сбор отменён'
+                : freeSlots > 0
+                  ? `Свободно: +${freeSlots}`
+                  : 'Мест нет'}
             </span>
           </div>
 
@@ -353,7 +398,7 @@ export function GatheringDetailPage() {
           <div>
             <div style={{ fontWeight: 700, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
               <Users size={16} />
-              Состав: организатор и добор ({joinedCount}/{gathering.capacity})
+              Состав с учётом организатора ({occupiedCount}/{gathering.capacity})
             </div>
 
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -388,7 +433,7 @@ export function GatheringDetailPage() {
                   </Link>
                 );
               })}
-              {freeSlots > 0 && (
+              {freeSlots > 0 && !isCancelled && (
                 <span className="tag-chip" style={{ borderStyle: 'dashed', color: 'var(--muted)' }}>
                   Свободно: +{freeSlots}
                 </span>
@@ -430,9 +475,34 @@ export function GatheringDetailPage() {
 
           <div className="detail-sticky-bar">
             {isHost ? (
-              <button type="button" className="btn-outline" style={{ flex: 1 }} disabled>
-                Вы — организатор этого сбора
-              </button>
+              <>
+                <button type="button" className="btn-outline" style={{ flex: 1 }} disabled>
+                  {isCancelled
+                    ? 'Сбор отменён'
+                    : gathering.status === 'completed'
+                      ? 'Сбор завершён'
+                      : 'Вы — организатор этого сбора'}
+                </button>
+                {canHostCancel && (
+                  <button
+                    type="button"
+                    className="btn-outline"
+                    style={{
+                      borderColor: '#f7c5c5',
+                      background: '#feecec',
+                      color: '#b42318',
+                    }}
+                    disabled={cancelMutation.isPending}
+                    onClick={() => {
+                      setFeedback(null);
+                      setShowCancelConfirm(true);
+                    }}
+                  >
+                    <Ban size={16} />
+                    {cancelMutation.isPending ? 'Отмена...' : 'Отменить сбор'}
+                  </button>
+                )}
+              </>
             ) : isGuest ? (
               <button
                 type="button"
@@ -445,7 +515,7 @@ export function GatheringDetailPage() {
             ) : isJoined ? (
               isFinishedOrCancelled ? (
                 <button type="button" className="btn-outline" style={{ flex: 1 }} disabled>
-                  Вы участвовали в сборе
+                  {isCancelled ? 'Сбор отменён' : 'Вы участвовали в сборе'}
                 </button>
               ) : (
                 <button
@@ -463,7 +533,7 @@ export function GatheringDetailPage() {
               )
             ) : isFinishedOrCancelled ? (
               <button type="button" className="btn-outline" style={{ flex: 1 }} disabled>
-                Сбор завершён
+                {isCancelled ? 'Сбор отменён' : 'Сбор завершён'}
               </button>
             ) : (
               <button
@@ -492,6 +562,7 @@ export function GatheringDetailPage() {
                   onClick={() => {
                     setShowRating(true);
                     setShowComplaint(false);
+                    setShowCancelConfirm(false);
                   }}
                 >
                   <Star size={16} />
@@ -503,6 +574,7 @@ export function GatheringDetailPage() {
                   onClick={() => {
                     setShowComplaint(true);
                     setShowRating(false);
+                    setShowCancelConfirm(false);
                   }}
                 >
                   <Flag size={16} />
@@ -513,6 +585,54 @@ export function GatheringDetailPage() {
           </div>
         </div>
       </div>
+
+      {isHost &&
+        showCancelConfirm &&
+        createPortal(
+          <div className="modal-backdrop" onClick={() => setShowCancelConfirm(false)}>
+            <div
+              className="modal-card"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="modal-head">
+                <h3>Отменить сбор?</h3>
+                <button
+                  type="button"
+                  className="modal-close"
+                  onClick={() => setShowCancelConfirm(false)}
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <p style={{ margin: 0, color: 'var(--muted)', lineHeight: 1.5 }}>
+                Событие «{gathering.title}» получит статус «Отменён», запись новых игроков
+                остановится, а участники получат уведомление. Это действие нельзя отменить.
+              </p>
+
+              <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn-outline"
+                  onClick={() => setShowCancelConfirm(false)}
+                  disabled={cancelMutation.isPending}
+                >
+                  Оставить сбор
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  style={{ background: '#e5484d', color: '#ffffff' }}
+                  disabled={cancelMutation.isPending}
+                  onClick={() => cancelMutation.mutate()}
+                >
+                  {cancelMutation.isPending ? 'Отмена...' : 'Да, отменить сбор'}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
 
       {!isGuest &&
         showRating &&

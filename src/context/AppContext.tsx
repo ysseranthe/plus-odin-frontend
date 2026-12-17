@@ -50,7 +50,25 @@ interface AppContextValue {
 
 const NOTIFICATIONS_STORAGE_PREFIX = 'plus_odin_notifications_v2';
 const DEMO_FLAG_STORAGE_KEY = 'plus_odin_demo_session_v1';
+const CITY_STORAGE_KEY = 'plus_odin_city_v1';
 const LOCAL_NOTIF_PREFIX = 'local-';
+
+function loadSavedCity(): string | null {
+  try {
+    const val = localStorage.getItem(CITY_STORAGE_KEY)?.trim();
+    return val || null;
+  } catch {
+    return null;
+  }
+}
+
+function saveCity(value: string) {
+  try {
+    localStorage.setItem(CITY_STORAGE_KEY, value);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export function buildUserScopeKey(user: AuthUser, isDemo: boolean): string {
   if (user.role === 'guest' || !user.id) {
@@ -225,10 +243,17 @@ const AppContext = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   const [category, setCategory] = useState<GatheringCategory>('sport');
-  const [city, setCity] = useState('Москва');
+  const [city, setCityState] = useState<string>(() => loadSavedCity() ?? 'Москва');
   const [currentUser, setCurrentUser] = useState<AuthUser>(GUEST_USER);
   const [authLoading, setAuthLoading] = useState<boolean>(() => Boolean(getStoredToken()));
   const [isDemoSession, setIsDemoSession] = useState<boolean>(() => loadDemoFlag());
+
+  const setCity = useCallback((nextCity: string) => {
+    const clean = nextCity.trim();
+    if (!clean) return;
+    setCityState(clean);
+    saveCity(clean);
+  }, []);
 
   const userScopeKey = useMemo(
     () => buildUserScopeKey(currentUser, isDemoSession),
@@ -322,7 +347,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try {
       const user = await api.me();
       setCurrentUser(user);
-      if (user.city) setCity(user.city);
+      if (user.city && !loadSavedCity()) {
+        setCity(user.city);
+      }
     } catch {
       setStoredToken(null);
       setCurrentUser(GUEST_USER);
@@ -331,7 +358,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } finally {
       setAuthLoading(false);
     }
-  }, []);
+  }, [setCity]);
 
   useEffect(() => {
     refreshUser();
@@ -343,7 +370,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setIsDemoSession(demo);
     saveDemoFlag(demo);
     setUnreadMessagesCount(0);
-    if (user.city) setCity(user.city);
+    if (user.city && !loadSavedCity()) {
+      setCity(user.city);
+    }
     queryClient.clear();
   }
 
